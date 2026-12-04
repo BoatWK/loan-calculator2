@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>เครื่องคำนวณค่างวดและบันทึกบัญชี</title>
+  <style>
+    :root {
+      --navy: #17345c;
+      --teal: #008c95;
+      --bg: #f3f7fb;
+      --line: #dce5ee;
+      --muted: #617287;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 16px;
+      background: var(--bg);
+      color: #203047;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    .container { width: min(1100px, 100%); margin: auto; }
+    h1 { margin: 0 0 8px; color: var(--navy); font-size: clamp(24px, 4vw, 34px); }
+    h2 { margin: 0 0 14px; color: var(--navy); font-size: 21px; }
+    .intro, .note { color: var(--muted); line-height: 1.7; }
+    .intro { margin: 0 0 24px; }
+    .note { font-size: 13px; }
+    .card {
+      margin-bottom: 20px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: white;
+      box-shadow: 0 5px 18px #17345c0a;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    label {
+      display: block;
+      margin-bottom: 7px;
+      color: #34465e;
+      font-size: 14px;
+      font-weight: 650;
+    }
+    input, select {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border: 1px solid #bdcad8;
+      border-radius: 8px;
+      background: white;
+      color: #203047;
+      font: inherit;
+    }
+    input:focus, select:focus {
+      outline: 3px solid #008c9528;
+      border-color: var(--teal);
+    }
+    .hint { margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 9px;
+      background: var(--teal);
+      color: white;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover { background: #00747c; }
+    .error { display: none; margin-top: 14px; color: #b42318; font-weight: 600; }
+    .results { display: none; }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .metric { padding: 16px; border-radius: 10px; background: #f1f7f8; }
+    .metric span { display: block; margin-bottom: 7px; color: var(--muted); font-size: 13px; }
+    .metric strong { color: var(--navy); font-size: clamp(17px, 2.5vw, 22px); overflow-wrap: anywhere; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; white-space: nowrap; font-size: 14px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: right; }
+    th { background: #f3f7fb; color: #34465e; font-weight: 700; }
+    th:first-child, td:first-child { text-align: center; }
+    .journal-table th:nth-child(2), .journal-table td:nth-child(2) { text-align: left; }
+    .accounting-note {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-left: 4px solid var(--teal);
+      border-radius: 6px;
+      background: #f1f7f8;
+      color: #34465e;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    @media (max-width: 720px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .card { padding: 17px; }
+    }
+    @media (max-width: 420px) {
+      .summary { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<main class="container">
+  <h1>เครื่องคำนวณค่างวดและบันทึกบัญชี</h1>
+  <p class="intro">
+    คำนวณค่างวดแบบลดต้นลดดอก พร้อมคำนวณภาษีซื้อจากเงินดาวน์และค่างวด
+    และแสดงตัวอย่างรายการบัญชีรายงวด
+  </p>
+
+  <section class="card">
+    <form id="calculator">
+      <div class="form-grid">
+        <div>
+          <label for="principal">ราคาสินทรัพย์ก่อนภาษี (บาท)</label>
+          <input id="principal" type="number" min="0.01" step="0.01" value="100000" required>
+        </div>
+        <div>
+          <label for="downPayment">เงินดาวน์ก่อนภาษี (บาท)</label>
+          <input id="downPayment" type="number" min="0" step="0.01" value="10000" required>
+        </div>
+        <div>
+          <label for="vatRate">อัตราภาษีซื้อ (%)</label>
+          <input id="vatRate" type="number" min="0" max="100" step="0.01" value="7" required>
+          <div class="hint">อัตรานี้ใช้คำนวณภาษีของเงินดาวน์และค่างวดแต่ละงวด</div>
+        </div>
+        <div>
+          <label for="rate">อัตราดอกเบี้ย (%)</label>
+          <input id="rate" type="number" min="0" step="0.0001" value="1" required>
+        </div>
+        <div>
+          <label for="ratePeriod">อัตราดอกเบี้ยที่กรอกเป็น</label>
+          <select id="ratePeriod">
+            <option value="monthly">ต่อเดือน</option>
+            <option value="annual">ต่อปี</option>
+          </select>
+        </div>
+        <div>
+          <label for="months">จำนวนงวด (เดือน)</label>
+          <input id="months" type="number" min="1" step="1" value="12" required>
+        </div>
+        <div>
+          <label for="accountingPeriodFilter">รายการบัญชีที่ต้องการดู</label>
+          <select id="accountingPeriodFilter">
+            <option value="all">แสดงทั้งหมด</option>
+          </select>
+          <div class="hint">เลือกวันเริ่มสัญญา งวดใดงวดหนึ่ง หรือดูทั้งหมด</div>
+        </div>
+      </div>
+      <button type="submit">คำนวณ</button>
+      <div id="error" class="error" role="alert"></div>
+    </form>
+  </section>
+
+  <section id="results" class="results">
+    <div class="card">
+      <div class="summary">
+        <div class="metric"><span>เงินต้นหลังหักเงินดาวน์</span><strong id="baseFinanced"></strong></div>
+        <div class="metric"><span>อัตราภาษีซื้อ</span><strong id="vatRateDisplay"></strong></div>
+        <div class="metric"><span>ภาษีซื้อของเงินดาวน์</span><strong id="downPaymentVatDisplay"></strong></div>
+        <div class="metric"><span>ภาษีซื้อของค่างวดทั้งหมด</span><strong id="installmentVatDisplay"></strong></div>
+        <div class="metric"><span>ภาษีซื้อรวม</span><strong id="totalVatDisplay"></strong></div>
+        <div class="metric"><span>ค่างวดก่อนภาษี</span><strong id="payment"></strong></div>
+        <div class="metric"><span>ดอกเบี้ยรวมโดยประมาณ</span><strong id="totalInterest"></strong></div>
+        <div class="metric"><span>ยอดจ่ายรวมโดยประมาณ</span><strong id="grandTotal"></strong></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>ตารางค่างวด</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>งวด</th>
+              <th>ยอดก่อนชำระ</th>
+              <th>ดอกเบี้ย</th>
+              <th>ตัดเงินต้น</th>
+              <th>ค่างวดก่อนภาษี</th>
+              <th>ภาษีซื้อ</th>
+              <th>ยอดจ่ายงวดนี้</th>
+              <th>ยอดคงเหลือ</th>
+            </tr>
+          </thead>
+          <tbody id="schedule"></tbody>
+        </table>
+      </div>
+      <p class="note">
+        ในตัวอย่างนี้คิดภาษีของแต่ละงวดจากค่างวดก่อนภาษี ซึ่งรวมดอกเบี้ยตามตาราง
+        ให้ตรวจฐานภาษีและใบกำกับภาษีตามสัญญาจริงก่อนนำไปใช้
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>รายการบันทึกบัญชี</h2>
+      <p class="note">
+        ภาษีซื้อของเงินดาวน์แสดงในวันเริ่มสัญญา ส่วนภาษีซื้อของค่างวดแสดงในงวดที่เกี่ยวข้อง
+        ตัวอย่างนี้ใช้ประกอบการเรียนรู้
+      </p>
+      <div class="table-wrap">
+        <table class="journal-table">
+          <thead>
+            <tr>
+              <th>วันที่/งวด</th>
+              <th>รายการบัญชี</th>
+              <th>เดบิต</th>
+              <th>เครดิต</th>
+            </tr>
+          </thead>
+          <tbody id="accountingSchedule"></tbody>
+        </table>
+      </div>
+      <div class="accounting-note">
+        การรับรู้ภาษีซื้อจริงให้ยึดใบกำกับภาษีและวันที่ได้รับเอกสาร
+        หากฐานภาษีหรือจังหวะการออกเอกสารต่างจากสมมติฐานนี้ ให้ปรับรายการตามเอกสารจริง
+        และให้ผู้ทำบัญชีตรวจสอบก่อนใช้งาน
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const form = document.getElementById("calculator");
+  const errorBox = document.getElementById("error");
+  const results = document.getElementById("results");
+  let accountingPeriodData = [];
+
+  const round2 = value =>
+    Math.round((value + Number.EPSILON) * 100) / 100;
+
+  const money = value =>
+    new Intl.NumberFormat("th-TH", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(value) + " บาท";
+
+  function journalRow(account, debit, credit) {
+    return {
+      account,
+      debit: round2(debit),
+      credit: round2(credit)
+    };
+  }
+
+  function renderAccountingSchedule() {
+    const selected = document.getElementById("accountingPeriodFilter").value;
+    const periods = selected === "all"
+      ? accountingPeriodData
+      : accountingPeriodData.filter(period => period.key === selected);
+    const tbody = document.getElementById("accountingSchedule");
+
+    if (!periods.length) {
+      tbody.innerHTML = `<tr><td colspan="4">ไม่มีรายการบัญชี</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = periods.map(period =>
+      period.entries.map((entry, index) => `
+        <tr>
+          <td>${index === 0 ? period.label : ""}</td>
+          <td>${entry.account}</td>
+          <td>${entry.debit ? money(entry.debit) : "—"}</td>
+          <td>${entry.credit ? money(entry.credit) : "—"}</td>
+        </tr>
+      `).join("")
+    ).join("");
+  }
+
+  document.getElementById("accountingPeriodFilter")
+    .addEventListener("change", renderAccountingSchedule);
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    errorBox.style.display = "none";
+    results.style.display = "none";
+
+    const assetPrice = Number(document.getElementById("principal").value);
+    const downPayment = Number(document.getElementById("downPayment").value);
+    const vatRate = Number(document.getElementById("vatRate").value);
+    const enteredRate = Number(document.getElementById("rate").value);
+    const months = Number(document.getElementById("months").value);
+    const ratePeriod = document.getElementById("ratePeriod").value;
+
+    const invalid =
+      !Number.isFinite(assetPrice) || assetPrice <= 0 ||
+      !Number.isFinite(downPayment) || downPayment < 0 || downPayment >= assetPrice ||
+      !Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100 ||
+      !Number.isFinite(enteredRate) || enteredRate < 0 ||
+      !Number.isInteger(months) || months < 1;
+
+    if (invalid) {
+      errorBox.textContent =
+        "ตรวจสอบข้อมูล: เงินดาวน์ต้องน้อยกว่าราคาสินทรัพย์ อัตราภาษีต้องอยู่ระหว่าง 0–100% และจำนวนงวดต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป";
+      errorBox.style.display = "block";
+      return;
+    }
+
+    const baseFinanced = round2(assetPrice - downPayment);
+    const monthlyRate = ratePeriod === "annual"
+      ? enteredRate / 100 / 12
+      : enteredRate / 100;
+    const taxRate = vatRate / 100;
+
+    let regularPayment;
+    if (monthlyRate === 0) {
+      regularPayment = round2(baseFinanced / months);
+    } else {
+      const factor = Math.pow(1 + monthlyRate, months);
+      regularPayment = round2(
+        baseFinanced * monthlyRate * factor / (factor - 1)
+      );
+    }
+
+    const periodFilter = document.getElementById("accountingPeriodFilter");
+    periodFilter.innerHTML =
+      `<option value="all">แสดงทั้งหมด</option>
+       <option value="start">วันเริ่มสัญญา</option>`;
+
+    for (let month = 1; month <= months; month++) {
+      periodFilter.insertAdjacentHTML(
+        "beforeend",
+        `<option value="${month}">งวด ${month}</option>`
+      );
+    }
+    periodFilter.value = "all";
+
+    const downPaymentVat = round2(downPayment * taxRate);
+    let balance = baseFinanced;
+    let totalInterest = 0;
+    let totalInstallments = 0;
+    let totalInstallmentVat = 0;
+    const scheduleRows = [];
+    const installmentPeriods = [];
+
+    for (let month = 1; month <= months; month++) {
+      const openingBalance = balance;
+      const interest = round2(openingBalance * monthlyRate);
+      let installment = regularPayment;
+
+      if (month === months) {
+        installment = round2(openingBalance + interest);
+      }
+
+      const principalPaid = round2(installment - interest);
+      balance = Math.max(0, round2(openingBalance - principalPaid));
+
+      // คิดภาษีจากค่างวดก่อนภาษีของงวดนั้น
+      const installmentVat = round2(installment * taxRate);
+      const actualPayment = round2(installment + installmentVat);
+
+      totalInterest = round2(totalInterest + interest);
+      totalInstallments = round2(totalInstallments + installment);
+      totalInstallmentVat = round2(totalInstallmentVat + installmentVat);
+
+      scheduleRows.push(`
+        <tr>
+          <td>${month}</td>
+          <td>${money(openingBalance)}</td>
+          <td>${money(interest)}</td>
+          <td>${money(principalPaid)}</td>
+          <td>${money(installment)}</td>
+          <td>${money(installmentVat)}</td>
+          <td>${money(actualPayment)}</td>
+          <td>${money(balance)}</td>
+        </tr>
+      `);
+
+      const entries = [
+        journalRow("เจ้าหนี้เช่าซื้อ", installment, 0),
+        journalRow("เงินสด / เงินฝากธนาคาร (ค่างวดก่อนภาษี)", 0, installment),
+        journalRow("ดอกเบี้ยจ่าย", interest, 0),
+        journalRow("ดอกเบี้ยเช่าซื้อรอตัดบัญชี", 0, interest),
+        journalRow("ภาษีซื้อของงวด (ตามใบกำกับภาษี)", installmentVat, 0),
+        journalRow("เงินสด / เงินฝากธนาคาร (ภาษีซื้อของงวด)", 0, installmentVat)
+      ];
+
+      installmentPeriods.push({
+        key: String(month),
+        label: `งวด ${month}`,
+        entries
+      });
+    }
+
+    const startEntries = [
+      journalRow("สินทรัพย์ / สินทรัพย์ที่เช่าซื้อ", assetPrice, 0),
+      journalRow("ดอกเบี้ยเช่าซื้อรอตัดบัญชี", totalInterest, 0),
+      journalRow("ภาษีซื้อของเงินดาวน์", downPaymentVat, 0),
+      journalRow(
+        "เงินสด / เงินฝากธนาคาร (เงินดาวน์รวมภาษี)",
+        0,
+        round2(downPayment + downPaymentVat)
+      ),
+      journalRow("เจ้าหนี้เช่าซื้อ (ยอดค่างวดก่อนภาษี)", 0, totalInstallments)
+    ].filter(entry => entry.debit !== 0 || entry.credit !== 0);
+
+    accountingPeriodData = [
+      { key: "start", label: "วันเริ่มสัญญา", entries: startEntries },
+      ...installmentPeriods
+    ];
+
+    const totalVat = round2(downPaymentVat + totalInstallmentVat);
+    const grandTotal = round2(
+      downPayment + downPaymentVat + totalInstallments + totalInstallmentVat
+    );
+
+    document.getElementById("baseFinanced").textContent = money(baseFinanced);
+    document.getElementById("vatRateDisplay").textContent = `${vatRate}%`;
+    document.getElementById("downPaymentVatDisplay").textContent = money(downPaymentVat);
+    document.getElementById("installmentVatDisplay").textContent = money(totalInstallmentVat);
+    document.getElementById("totalVatDisplay").textContent = money(totalVat);
+    document.getElementById("payment").textContent = money(regularPayment);
+    document.getElementById("totalInterest").textContent = money(totalInterest);
+    document.getElementById("grandTotal").textContent = money(grandTotal);
+    document.getElementById("schedule").innerHTML = scheduleRows.join("");
+
+    renderAccountingSchedule();
+    results.style.display = "block";
+  });
+
+  form.requestSubmit();
+</script>
+</body>
+</html>
